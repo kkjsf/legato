@@ -596,6 +596,47 @@ export async function run() {
       const cz = build({ id: 'test-calc', title: '', sub: '', bpm: 90, num: 4, hands: 'R', pct: 100, src: '', key: 0, data: [[60, 0, 1, 1, 3], [62, 1, 1, 1, 0]] });
       ok('doigtés : un doigt écrit reste droit, un doigt calculé est marqué (italique)', cz.notes[0].f === 3 && cz.notes[0].calc === false && cz.notes[1].calc === true);
     }
+
+    // ---------- 10. v15 : partition à imprimer (PDF) ----------
+    {
+      const prBefore = JSON.stringify(PR); PR.fing = 'all'; PR.size = 'n'; PR.part = 'all';
+      const mk = (data, extra) => build(Object.assign({ id: 'test-pr', title: 'Essai <b>', sub: '', bpm: 90, num: 4, hands: 'B', pct: 100, src: '', key: 0, data }, extra));
+      const heads = html => (html.match(/class="n"/g) || []).length, cnt = (html, c) => (html.match(new RegExp(`class="${c}"`, 'g')) || []).length;
+      // le Menuet : une page, toutes les notes, chaque doigt, aucune valeur cassée
+      openPiece(menuet); const pm = prPages(prScore(menuet, P.notes, 1, menuet.measures), PR), hm = pm.join('');
+      const digits = (hm.match(/font-weight="700" fill="#(7a5a0c|4e3f86)">[1-5]</g) || []).length;
+      ok('impression : le Menuet tient sur une page A4, une tête par note, un doigt par note', pm.length === 1 && heads(hm) === menuet.notes.length && digits === menuet.notes.length && !/NaN|undefined/.test(hm), `${pm.length} page · ${heads(hm)} têtes / ${menuet.notes.length} · ${digits} doigts`);
+      const nums = [...hm.matchAll(/font-style="italic" font-size="[\d.]+" fill="#555">(\d+)<\/text>/g)].map(m => +m[1]);
+      ok('impression : lignes équilibrées, pas de mesure seule en fin de morceau', nums.length >= 2 && nums[nums.length - 1] <= 14, 'systèmes à partir des mesures 1 ' + nums.join(' '));
+      // une note qui passe la barre : coupée et liée, altération non répétée après la barre
+      const tieP = mk([[61, 3, 2, 1], [48, 0, 4, 0], [48, 4, 4, 0]]), sT = prScore(tieP, tieP.notes, 1, 2);
+      const cs = sT.segs.filter(s => s.midi === 61);
+      ok('impression : note à cheval sur la barre = deux noires liées, dièse écrit une fois', cs.length === 2 && cs[0].tie === cs[1] && cs[1].cont && cs[0].acc === 1 && cs[1].acc === null && cs.every(s => s.vd === 1) && cnt(prPages(sT, PR).join(''), 't') === 1);
+      // silences : une noire au 1er temps en 4/4 = soupir puis demi-pause ; mesure vide = pause
+      const rP = mk([[72, 0, 1, 1], [48, 0, 4, 0]]), sR = prScore(rP, rP.notes, 1, 2), rr = sR.rests.filter(r => r.hand === 'R');
+      ok('impression : silences calés sur les temps, pause dans une mesure vide', rr.map(r => (r.whole ? 'P' : r.vd) + '@' + r.on).join(' ') === '1@1 2@2 P@4' && sR.rests.some(r => r.hand === 'L' && r.whole && r.m === 2), rr.map(r => (r.whole ? 'P' : r.vd) + '@' + r.on).join(' '));
+      // triolet de croches : valeur écrite = croche, ligature et chiffre 3
+      const tP = mk([[72, 0, 1 / 3, 1], [74, 1 / 3, 1 / 3, 1], [76, 2 / 3, 1 / 3, 1], [77, 1, 3, 1]]), sTr = prScore(tP, tP.notes, 1, 1), tri = sTr.segs.filter(s => s.tup);
+      ok('impression : triolet de croches lié par une ligature, avec son 3', tri.length === 3 && tri.every(s => s.vd === 0.5) && sTr.beams.length === 1 && />3<\/text>/.test(prPages(sTr, PR).join('')));
+      // MIDI joué à la main : attaques à quelques centièmes près ramenées sur la grille
+      const fz = mk([[60, 0.03, 0.92, 1], [62, 0.98, 0.97, 1], [64, 2.02, 0.95, 1], [65, 2.97, 1.01, 1]]), sF = prScore(fz, fz.notes, 1, 1);
+      ok('impression : un MIDI joué à la main est recalé (quatre noires, sans silence)', sF.segs.map(s => s.on + ':' + s.vd).join(' ') === '0:1 1:1 2:1 3:1' && !sF.rests.some(r => r.hand === 'R'), sF.segs.map(s => s.on + ':' + s.vd).join(' '));
+      // doigtés : calculés en italique, corrigés au doigt pris en compte, masqués sur demande ; titre échappé
+      const cz2 = mk([[60, 0, 1, 1, 3], [62, 1, 1, 1], [64, 2, 2, 1]]); cz2.id = 'test-pr2'; LS.set('fing-test-pr2', { 1: 4 });
+      openPiece(cz2); const hz = prPages(prScore(cz2, P.notes, 1, 1), PR).join('');
+      const it = (hz.match(/font-style="italic" font-weight="500" fill="#7a5a0c">[1-5]/g) || []).length, bold = (hz.match(/font-weight="700" fill="#7a5a0c">([1-5])/g) || []).map(s => s.slice(-1)).join('');
+      ok('impression : doigt écrit et doigt corrigé droits, doigt calculé en italique, légende en bas', it === 1 && bold === '34' && /proposés par Legato/.test(hz), `${it} italique · droits ${bold}`);
+      PR.fing = 'off'; const hOff = prPages(prScore(cz2, P.notes, 1, 1), PR).join(''); PR.fing = 'all';
+      ok('impression : « Sans » doigtés, titre échappé', !/fill="#7a5a0c">[1-5]/.test(hOff) && hOff.includes('Essai &lt;b&gt;') && !hOff.includes('<b>'));
+      // vue Imprimer : ouverture, options, retour
+      openPiece(menuet); prOpen();
+      const gap = () => { const y = [...$('#pr-pages').innerHTML.matchAll(/y1="([\d.]+)" y2="[\d.]+" stroke="#333"/g)].map(m => +m[1]); return Math.round((y[1] - y[0]) * 100) / 100; };
+      const n1 = gap(); prSet('size', 'g'); const n2 = gap(), big = $('#pr-info').textContent;
+      prSet('size', 'n'); P.setRange(5, 8); prSet('part', 'part'); const part = $('#pr-info').textContent;
+      ok('vue Imprimer : aperçu, « Grande » = interligne de 1,75 à 2,3 mm, « Passage » = mesures choisies', view === 'print' && n1 === 1.75 && n2 === 2.3 && /4 mesures/.test(part), `${n1} -> ${n2} mm (${big}) · ${part}`);
+      prClose(); ok('vue Imprimer : retour au morceau', view === 'play');
+      Object.assign(PR, JSON.parse(prBefore));
+    }
   } catch (e) {
     ok('exception', false, e.stack);
   } finally {

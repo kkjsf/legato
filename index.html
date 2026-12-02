@@ -178,6 +178,23 @@ pre.log{margin:0;font:12px/1.55 ui-monospace,Consolas,monospace;color:#d8d0c4;wh
 .fpick button{min-width:40px;height:40px;border:0;border-radius:10px;background:var(--chip);font-weight:700;font-size:17px}
 .fpick button.on{background:var(--rh);color:#1a1206}
 .fpick button[data-f="0"]{font-size:12.5px;font-weight:600;padding:0 10px}
+/* imprimer : aperçu des pages A4, puis impression (PDF) sans rien d'autre */
+#v-print{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+#v-print .tb{height:auto;min-height:44px;flex-wrap:wrap;padding-top:4px;padding-bottom:4px;gap:6px}
+#v-print .tb .btn{padding:6px 12px;font-size:13px;flex:none}
+.pr-pages{flex:1;min-height:0;overflow:auto;padding:16px max(12px,env(safe-area-inset-right)) 40px max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center;gap:16px;background:#2a2e34}
+.pr-pages svg{width:min(100%,820px);height:auto;display:block;flex:none;box-shadow:0 6px 24px rgba(0,0,0,.45);border-radius:2px}
+.pr-hint{font-size:12px;color:var(--muted);flex-basis:100%;margin:0 4px}
+@media print{
+  @page{size:A4;margin:0}
+  html,body{height:auto;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body>*:not(#v-print){display:none!important}
+  #v-print{position:static;display:block;background:#fff}
+  #v-print .tb{display:none}
+  .pr-pages{display:block;overflow:visible;padding:0;background:#fff}
+  .pr-pages svg{width:210mm;height:296mm;box-shadow:none;border-radius:0;break-inside:avoid}
+  .pr-pages svg+svg{break-before:page}
+}
 </style>
 </head>
 <body>
@@ -319,7 +336,7 @@ pre.log{margin:0;font:12px/1.55 ui-monospace,Consolas,monospace;color:#d8d0c4;wh
         <select id="p-acc"><option value="piano">le piano (sortie MIDI)</option><option value="phone">le téléphone</option><option value="off">personne</option></select></label>
       <p class="txt" style="margin:0">Se déplacer : toucher une mesure dans la barre du haut, ⏮ / ⏭, ou faire glisser la partition du doigt (relâcher = repartir de là). Glisser sur plusieurs mesures de la barre les boucle.</p>
       <p class="txt" style="margin:0">Doigté droit et gras : écrit dans la partition ou choisi par toi. <i>En italique</i> : calculé par Legato, à prendre comme une proposition. Appui long sur un doigté (touche, note) pour le corriger. Latence déduite : <b id="p-lat"></b> · <button class="lnk" type="button" data-go="diag">calibrer</button></p>
-      <div class="row"><button class="btn" type="button" id="p-fs">Plein écran</button><button class="btn p" type="button" id="p-close">Fermer</button></div>
+      <div class="row"><button class="btn" type="button" id="p-print">Imprimer la partition (PDF)</button><button class="btn" type="button" id="p-fs">Plein écran</button><button class="btn p" type="button" id="p-close">Fermer</button></div>
       <p class="txt" id="p-src"></p>
     </div>
     <div class="fpick" id="p-fpick" hidden><small id="p-fpt"></small><div>
@@ -328,9 +345,22 @@ pre.log{margin:0;font:12px/1.55 ui-monospace,Consolas,monospace;color:#d8d0c4;wh
   </div>
 </div>
 
+<div id="v-print" hidden>
+  <div class="tb">
+    <button class="ib" type="button" id="pr-back" aria-label="Retour">‹</button>
+    <div class="tt"><b id="pr-title"></b><small id="pr-info"></small></div>
+    <div class="seg" id="pr-fing" role="group" aria-label="Doigtés"><button type="button" data-v="all">Doigtés</button><button type="button" data-v="changes">Positions</button><button type="button" data-v="off">Sans</button></div>
+    <div class="seg" id="pr-size" role="group" aria-label="Taille"><button type="button" data-v="n">Normale</button><button type="button" data-v="g">Grande</button></div>
+    <div class="seg" id="pr-part" role="group" aria-label="Mesures"><button type="button" data-v="all">Tout</button><button type="button" data-v="part">Passage</button></div>
+    <button class="btn p" type="button" id="pr-go">Imprimer · PDF</button>
+    <p class="pr-hint">Dans la fenêtre d'impression, choisis « Enregistrer au format PDF » pour garder le fichier. Doigtés corrigés au doigt compris.</p>
+  </div>
+  <div class="pr-pages" id="pr-pages"></div>
+</div>
+
 <script>
 'use strict';
-const APP_VERSION = '14', APP_DATE = '10 novembre 2026';
+const APP_VERSION = '15', APP_DATE = '2 décembre 2026';
 const $ = s => document.querySelector(s);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('legato-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -1491,6 +1521,334 @@ function drawScore() {
   if (KB.kh) drawKeys(keyStates());
 }
 
+/* ---------- partition à imprimer : pages A4 en SVG (unité : le mm) ----------
+   Les notes sont coupées aux barres de mesure et en valeurs écrivables (reliées par des liaisons), les trous deviennent des
+   silences, puis engrave() regroupe accords, hampes, ligatures et altérations. Mesures réparties en systèmes justifiés. */
+const PR = Object.assign({ fing: 'all', size: 'n', part: 'all' }, LS.get('print', {}));
+const PR_V = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.375, 0.25, 0.125];
+const PR_SYM = { 4: ['w', 0, 0], 3: ['h', 0, 1], 2: ['h', 0, 0], 1.5: ['q', 0, 1], 1: ['q', 0, 0], 0.75: ['q', 1, 1], 0.5: ['q', 1, 0], 0.375: ['q', 2, 1], 0.25: ['q', 2, 0], 0.125: ['q', 3, 0] };
+const PR_INK = { ink: '#111', staff: '#333', R: '#7a5a0c', L: '#4e3f86', muted: '#555' };
+const onGrid = (x, g) => Math.abs(x / g - Math.round(x / g)) < 1e-3;
+const r4 = t => Math.round(t * 1e4) / 1e4;
+// [t, e) en valeurs écrivables ; hors de la grille des triples croches : triolet (valeur écrite = 3/2 de la durée)
+function prPieces(t, e) {
+  const out = [];
+  while (e - t > 1e-3) {
+    const L = e - t;
+    if (!onGrid(t, 0.125) || !onGrid(L, 0.125)) {
+      const v = PR_V.find(v => Math.abs(v - L * 1.5) < 2e-3) || PR_V.find(v => v / 1.5 <= L + 2e-3);
+      if (!v) break;
+      out.push({ t, d: v / 1.5, vd: v, tup: true }); t += v / 1.5;
+    } else { const v = PR_V.find(v => v <= L + 1e-3); out.push({ t, d: v, vd: v }); t += v; }
+  }
+  return out;
+}
+// silences d'un trou [t, e) de la mesure qui commence en a : chaque valeur posée sur un multiple d'elle-même
+function prRests(t, e, a, pu) {
+  const out = [];
+  while (e - t > 0.1) {
+    const L = e - t, r = t - a;
+    if (!onGrid(r, 0.125) || !onGrid(L, 0.125)) {
+      const v = [2, 1, 0.5, 0.25, 0.125].find(v => v / 1.5 <= L + 2e-3); if (!v) break;
+      out.push({ on: t, vd: v, tup: true }); t += v / 1.5; continue;
+    }
+    const v = [4, 2, 1.5, 1, 0.5, 0.25, 0.125].find(v => v <= L + 1e-3 && (v === 1.5 ? pu === 1.5 && onGrid(r, 1.5) : onGrid(r, v)));
+    if (!v) break;
+    out.push({ on: t, vd: v }); t += v;
+  }
+  return out;
+}
+// notes (avec les doigtés corrigés) -> segments écrivables, silences, gravure ; mesures m0 à m1
+function prScore(pc, notes, m0, m1) {
+  const num = pc.num, t0 = (m0 - 1) * num, t1 = m1 * num;
+  // MIDI joué à la main : attaques et fins calées sur la double croche ou le triolet le plus proche, notes tenues jusqu'à la suivante
+  const fuzzy = notes.filter(n => !onGrid(n.on, 1 / 24) || !onGrid(n.dur, 1 / 24)).length > notes.length * 0.2;
+  const snap = x => { if (!fuzzy) return Math.round(x * 24) / 24; const a = Math.round(x * 4) / 4, b = Math.round(x * 3) / 3; return Math.abs(a - x) <= Math.abs(b - x) + 0.02 ? a : b; };
+  const segs = [];
+  for (const h of ['R', 'L']) {
+    const hn = notes.filter(n => n.hand === h).map(n => ({ n, on: snap(n.on), end: snap(n.on + n.dur) }));
+    const ons = [...new Set(hn.map(x => x.on))].sort((a, b) => a - b);
+    for (const x of hn) {
+      if (fuzzy) { const nx = ons.find(o => o > x.on + 1e-3); if (nx !== undefined && Math.abs(nx - x.end) < 0.26) x.end = nx; }
+      if (x.end < x.on + 0.1) x.end = x.on + (fuzzy ? 0.25 : 0.125);
+      if (x.on >= t1 - 1e-3 || x.end <= t0 + 1e-3) continue;
+      let t = Math.max(x.on, t0), first = x.on >= t0 - 1e-3, prev = null;
+      const e = Math.min(x.end, t1);
+      while (e - t > 1e-3) {
+        const eb = Math.min(e, (Math.floor(t / num + 1e-6) + 1) * num);
+        for (const p of prPieces(t, eb)) {
+          const s = Object.assign({}, x.n, { on: p.t, dur: p.d, vd: p.vd, tup: !!p.tup, cont: !first, f: first ? x.n.f : 0 });
+          if (prev) { prev.tie = s; s.prev = prev; } segs.push(s); prev = s; first = false;
+        }
+        t = eb;
+      }
+    }
+  }
+  segs.sort((a, b) => a.on - b.on || a.midi - b.midi);
+  const sc = engrave(segs, pc);
+  for (const u of sc.units) {
+    for (const n of u.notes) { [n.hd, , n.dot] = PR_SYM[n.vd]; if (n.cont) n.acc = null; n.u = u; }
+    [u.hd, u.fl] = PR_SYM[Math.min(...u.notes.map(n => n.vd))]; u.tup = u.notes.some(n => n.tup);
+  }
+  const rests = [], pu = pulseOf(pc);
+  for (const h of ['R', 'L']) for (let m = m0; m <= m1; m++) {
+    const a = (m - 1) * num, b = m * num;
+    const iv = segs.filter(s => s.hand === h && s.on < b - 1e-3 && s.on + s.dur > a + 1e-3).map(s => [s.on, s.on + s.dur]).sort((p, q) => p[0] - q[0]);
+    if (!iv.length) { rests.push({ hand: h, m, on: a, whole: true }); continue; }
+    let t = a;
+    for (const [s, e] of iv.concat([[b, b]])) { if (s - t >= 0.12) for (const r of prRests(t, s, a, pu)) rests.push(Object.assign(r, { hand: h, m })); t = Math.max(t, e); }
+  }
+  return { pc, m0, m1, units: sc.units, beams: sc.beams, rests, segs };
+}
+// mise en page : colonnes (une par attaque), mesures, systèmes justifiés, pages ; renvoie le SVG de chaque page
+function prPages(S, opt) {
+  const pc = S.pc, num = pc.num, sp = opt.size === 'g' ? 2.3 : 1.75, k = pc.key, f = v => v.toFixed(2);
+  const PW = 210, PH = 297, ML = 15, MR = 15, avail = (PW - ML - MR) / sp - 1.8;
+  const spc = d => 1.25 + 2.5 * Math.sqrt(d);
+  const ms = [];
+  for (let m = S.m0; m <= S.m1; m++) {
+    const a = (m - 1) * num, b = m * num, us = S.units.filter(u => u.on >= a - 1e-3 && u.on < b - 1e-3), rs = S.rests.filter(r => r.m === m && !r.whole);
+    const ons = [...new Set(us.map(u => r4(u.on)).concat(rs.map(r => r4(r.on))))].sort((x, y) => x - y);
+    if (!ons.length) ons.push(r4(a));
+    const cols = ons.map((t, i) => {
+      const d = (i + 1 < ons.length ? ons[i + 1] : b) - t, at = us.filter(u => Math.abs(u.on - t) < 1e-3);
+      let pre = 0, post = 0;
+      for (const u of at) {
+        const left = u.notes.some(n => n.dx < 0) ? 1.14 : 0; pre = Math.max(pre, left);
+        for (const n of u.notes) { if (n.acc !== null) pre = Math.max(pre, 1.75 + left + n.col * 1.3 - 0.4); if (n.dot) post = 0.7; if (n.dx > 0) post = Math.max(post, 1.14); }
+      }
+      return { t, pre, nat: spc(d) + post };
+    });
+    ms.push({ m, a, b, cols, fixed: 1.5 + cols.reduce((s, c) => s + c.pre, 0), nat: cols.reduce((s, c) => s + c.nat, 0) });
+  }
+  const hdrOf = first => 4.1 + Math.abs(k) * 1.05 + (first ? 3.2 : 0) + 0.5;
+  // lignes équilibrées (programmation dynamique) : chaque système aussi plein que possible, pas de mesure orpheline en fin
+  const fillOf = (i, j) => { let w = hdrOf(!i); for (let q = i; q < j; q++) w += ms[q].fixed + ms[q].nat; return w / avail; };
+  const best = [0], cut = [0];
+  for (let j = 1; j <= ms.length; j++) {
+    best[j] = Infinity;
+    for (let i = j - 1; i >= 0; i--) {
+      const fl = fillOf(i, j); if (fl > 1 && j - i > 1) break;
+      const c = best[i] + (1 - Math.min(1, fl)) ** 2 + 0.01;
+      if (c < best[j]) { best[j] = c; cut[j] = i; }
+    }
+  }
+  const sys = [];
+  for (let j = ms.length; j > 0; j = cut[j]) { const part = ms.slice(cut[j], j); sys.unshift({ ms: part, fixed: part.reduce((s, M) => s + M.fixed, 0), nat: part.reduce((s, M) => s + M.nat, 0) }); }
+  sys.forEach((s, i) => { s.hdr = hdrOf(!i); });
+  const X = new Map(), x0 = ML + 1.8 * sp;
+  sys.forEach((s, si) => {
+    let st = (avail - s.hdr - s.fixed) / s.nat;
+    if (si === sys.length - 1 && (s.hdr + s.fixed + s.nat) / avail < 0.45) st = Math.min(st, 1.2);
+    let x = x0 + s.hdr * sp;
+    for (const M of s.ms) {
+      M.x0 = x; M.sys = si; x += 1.5 * sp;
+      for (const c of M.cols) { x += c.pre * sp; c.x = x; X.set(c.t, x); x += c.nat * st * sp; }
+      M.x1 = x;
+    }
+    s.x1 = x; s.first = s.ms[0];
+  });
+  const sysOfT = t => ms[Math.max(0, Math.min(ms.length - 1, Math.floor(t / num + 1e-6) - S.m0 + 1))].sys;
+  const fingOn = n => n.f && !n.cont && (opt.fing === 'all' || (opt.fing === 'changes' && n.ch));
+  let anyCalc = false;
+
+  // --- dessin d'une portée (y local : 0 = ligne du haut) ---
+  function staffSvg(si, st) {
+    const o = [], E = { lo: 0, hi: 4 * sp }, ex = y => { if (y < E.lo) E.lo = y; if (y > E.hi) E.hi = y; };
+    const SS = STAFF[st], y = s => (4 - (s - SS.bot) / 2) * sp, hand = st === 'T' ? 'R' : 'L';
+    const ell = (x, cy, rx, ry, r) => { const c = Math.cos(r) * rx, s = Math.sin(r) * rx, d = r * 180 / Math.PI; return `M${f(x + c)} ${f(cy + s)}A${f(rx)} ${f(ry)} ${d.toFixed(1)} 1 0 ${f(x - c)} ${f(cy - s)}A${f(rx)} ${f(ry)} ${d.toFixed(1)} 1 0 ${f(x + c)} ${f(cy + s)}Z`; };
+    const line = (x1, y1, x2, y2, w) => o.push(`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${PR_INK.ink}" stroke-width="${f(w)}"/>`);
+    const units = S.units.filter(u => u.st === st && sysOfT(u.on) === si), ux = u => X.get(r4(u.on));
+    // ligatures inclinées (au plus d'un interligne), hampes d'au moins 3 interlignes et jusqu'à la ligne du milieu
+    for (const g of S.beams) {
+      if (g[0].st !== st || sysOfT(g[0].on) !== si) continue;
+      const xs = g.map(u => ux(u) + (g.up ? .57 : -.57) * sp), d = g.up ? -1 : 1;
+      const ref = u => (g.up ? y(u.shi) : y(u.slo)) + d * 3.5 * sp;
+      const dy = Math.max(-sp, Math.min(sp, ref(g[g.length - 1]) - ref(g[0]))), sl = xs.length > 1 ? dy / (xs[xs.length - 1] - xs[0]) : 0;
+      let y0 = ref(g[0]);
+      g.forEach((u, i) => {
+        const need = (g.up ? y(u.shi) : y(u.slo)) + d * (3 + (u.fl - 1) * .78) * sp, lim = g.up ? Math.min(need, 2 * sp) : Math.max(need, 2 * sp), at = y0 + sl * (xs[i] - xs[0]);
+        if (g.up ? at > lim : at < lim) y0 += lim - at;
+      });
+      const Y = x => y0 + sl * (x - xs[0]), th = .48 * sp;
+      g.forEach((u, i) => { u.tipY = Y(xs[i]); });
+      const bar = (xa, xb, lv) => { const off = -d * lv * .78 * sp, ya = Y(xa) + off, yb = Y(xb) + off, t = -d * th; o.push(`<path d="M${f(xa)} ${f(ya)}L${f(xb)} ${f(yb)}L${f(xb)} ${f(yb + t)}L${f(xa)} ${f(ya + t)}Z" fill="${PR_INK.ink}"/>`); ex(ya); ex(ya + t); ex(yb + t); };
+      bar(xs[0] - .06 * sp, xs[xs.length - 1] + .06 * sp, 0);
+      const mx = Math.max(...g.map(u => u.fl));
+      for (let lv = 1; lv < mx; lv++) g.forEach((u, i) => {
+        if (u.fl <= lv) return;
+        const nx = g[i + 1], pv = g[i - 1];
+        if (nx && nx.fl > lv) bar(xs[i], xs[i + 1], lv);
+        else if (!(pv && pv.fl > lv)) bar(nx ? xs[i] : xs[i] - .9 * sp, nx ? xs[i] + .9 * sp : xs[i], lv);
+      });
+      if (g.some(u => u.tup)) { const tx = (xs[0] + xs[xs.length - 1]) / 2, ty = Y(tx) + d * 1.25 * sp + (g.up ? 0 : .5 * sp); o.push(`<text x="${f(tx)}" y="${f(ty)}" font-size="${f(1.2 * sp)}" font-style="italic" font-weight="600" font-family="Georgia,serif" text-anchor="middle">3</text>`); ex(ty - sp); }
+    }
+    // triolets sans ligature : un 3 par groupe de trois
+    const tu = units.filter(u => u.tup && !u.beam);
+    for (let i = 0; i + 2 < tu.length; i += 3) { const a = tu[i], b = tu[i + 2], tx = (ux(a) + ux(b)) / 2, ty = Math.min(y(a.hi), y(b.hi), 0) - 1.4 * sp; o.push(`<text x="${f(tx)}" y="${f(ty)}" font-size="${f(1.2 * sp)}" font-style="italic" font-weight="600" font-family="Georgia,serif" text-anchor="middle">3</text>`); ex(ty - sp); }
+    for (const u of units) {
+      const x = ux(u), left = u.notes.some(n => n.dx < 0) ? 1.14 * sp : 0;
+      if (u.tipY === undefined || !u.beam) u.tipY = y(u.tip);
+      for (const n of u.notes) {
+        const hx = x + n.dx * 1.14 * sp, ny = y(n.step), lx = .95 * sp;
+        for (let s = SS.bot - 2; s >= n.step; s -= 2) line(hx - lx, y(s), hx + lx, y(s), .16 * sp);
+        for (let s = SS.top + 2; s <= n.step; s += 2) line(hx - lx, y(s), hx + lx, y(s), .16 * sp);
+        if (n.acc !== null) o.push(prAcc(n.acc, x - 1.75 * sp - left - n.col * 1.3 * sp, ny, sp));
+        o.push(`<path class="n" fill-rule="evenodd" fill="${PR_INK.ink}" d="${n.hd === 'w' ? ell(hx, ny, .8 * sp, .5 * sp, 0) + ell(hx, ny, .36 * sp, .28 * sp, 1.0) : ell(hx, ny, .62 * sp, .43 * sp, -0.38) + (n.hd === 'h' ? ell(hx, ny, .5 * sp, .2 * sp, -0.38) : '')}"/>`);
+        if (n.dot) o.push(`<circle cx="${f(hx + 1.1 * sp)}" cy="${f(((n.step - SS.bot) % 2 + 2) % 2 ? ny : ny - sp / 2)}" r="${f(.18 * sp)}" fill="${PR_INK.ink}"/>`);
+        ex(ny - .6 * sp); ex(ny + .6 * sp);
+      }
+      if (u.hd !== 'w') {
+        const sx = x + (u.up ? .57 : -.57) * sp, ty = u.tipY;
+        line(sx, y(u.up ? u.slo : u.shi), sx, ty, .12 * sp); ex(ty);
+        if (!u.beam) for (let i = 0; i < u.fl; i++) {
+          const d = u.up ? 1 : -1, yy = ty + i * 0.9 * sp * d;
+          o.push(`<path fill="${PR_INK.ink}" d="M${f(sx)} ${f(yy)}C${f(sx + .15 * sp)} ${f(yy + 1.1 * sp * d)} ${f(sx + 1.3 * sp)} ${f(yy + 1.5 * sp * d)} ${f(sx + .9 * sp)} ${f(yy + 3 * sp * d)}C${f(sx + 1.05 * sp)} ${f(yy + 1.9 * sp * d)} ${f(sx + .35 * sp)} ${f(yy + 1.55 * sp * d)} ${f(sx)} ${f(yy + 1.1 * sp * d)}Z"/>`);
+        }
+      }
+      // doigtés : main droite au-dessus de la portée, main gauche contre les notes ; droit et gras = écrit ou choisi, italique = calculé
+      const ns = u.notes.filter(fingOn);
+      if (ns.length) {
+        const lh = 1.15 * sp, stem = u.hd !== 'w'; let top;
+        if (u.hand === 'R') { let bot = Math.min(-1.5 * sp, y(u.hi) - 1.6 * sp); if (stem && u.up) bot = Math.min(bot, u.tipY - 1 * sp); top = bot - (ns.length - 1) * lh; }
+        else top = stem && !u.up ? y(u.hi) - 1.6 * sp - (ns.length - 1) * lh : y(u.lo) + 1.7 * sp;
+        ns.slice().reverse().forEach((n, i) => {
+          if (n.calc) anyCalc = true;
+          const ty = top + i * lh;
+          o.push(`<text x="${f(x)}" y="${f(ty)}" dominant-baseline="central" text-anchor="middle" font-family="system-ui,'Segoe UI',Roboto,sans-serif" font-size="${f(1.25 * sp)}" ${n.calc ? 'font-style="italic" font-weight="500"' : 'font-weight="700"'} fill="${PR_INK[hand]}">${n.f}</text>`);
+          ex(ty - .7 * sp); ex(ty + .7 * sp);
+        });
+      }
+    }
+    // silences
+    for (const r of S.rests) {
+      if (r.hand !== hand || ms[r.m - S.m0].sys !== si) continue;
+      const M = ms[r.m - S.m0], x = r.whole ? (M.x0 + M.x1) / 2 : X.get(r4(r.on));
+      o.push(`<g class="r">${prRest(r.whole ? 4 : r.vd, x, sp, r.vd === 1.5)}</g>`);
+    }
+    // liaisons : sous la note si la hampe monte, au-dessus sinon ; aux extrémités d'un accord, vers l'extérieur
+    for (const s of S.segs) {
+      if (!s.u || s.u.st !== st) continue;
+      const nx = s.tie, pv = s.prev;
+      const dirOf = n => { const u = n.u; return u.notes.length > 1 && n === u.notes[u.notes.length - 1] ? -1 : u.notes.length > 1 && n === u.notes[0] ? 1 : u.hd === 'w' ? (y(n.step) < 2 * sp ? -1 : 1) : u.up ? 1 : -1; };
+      const tie = (xa, xb, yy, d) => { const c = Math.min(2.4 * sp, .8 * sp + .05 * (xb - xa)) * d, mx = (xa + xb) / 2, ya = yy + d * .6 * sp; o.push(`<path class="t" fill="${PR_INK.ink}" d="M${f(xa)} ${f(ya)}Q${f(mx)} ${f(ya + c)} ${f(xb)} ${f(ya)}Q${f(mx)} ${f(ya + c - d * .32 * sp)} ${f(xa)} ${f(ya)}Z"/>`); ex(ya + c / 2); };
+      const hx = n => X.get(r4(n.u.on)) + n.dx * 1.14 * sp;
+      if (nx && nx.u && sysOfT(s.on) === si) {
+        const same = sysOfT(nx.on) === si;
+        tie(hx(s) + .75 * sp, same ? hx(nx) - .75 * sp : sys[si].x1 + .3 * sp, y(s.step), dirOf(s));
+      }
+      if (pv && pv.u && sysOfT(s.on) === si && sysOfT(pv.on) !== si) tie(sys[si].first.x0 - 1.2 * sp, hx(s) - .75 * sp, y(s.step), dirOf(pv));
+    }
+    return { svg: o.join(''), lo: E.lo, hi: E.hi };
+  }
+  function prRest(v, x, sp, dot) {
+    const P = (pts, w) => `<path d="${pts}" fill="${w ? 'none' : PR_INK.ink}" ${w ? `stroke="${PR_INK.ink}" stroke-width="${f(w)}" stroke-linecap="round"` : ''}/>`;
+    const T = (a, b) => f(x + a * sp) + ' ' + f(2 * sp + b * sp);
+    let s;
+    if (v >= 4) s = `<rect x="${f(x - .6 * sp)}" y="${f(sp)}" width="${f(1.2 * sp)}" height="${f(.5 * sp)}" fill="${PR_INK.ink}"/>`;
+    else if (v >= 2) s = `<rect x="${f(x - .6 * sp)}" y="${f(1.5 * sp)}" width="${f(1.2 * sp)}" height="${f(.5 * sp)}" fill="${PR_INK.ink}"/>`;
+    else if (v >= 1) s = `<path d="M${T(-.32, -1.45)}L${T(.32, -.62)}L${T(-.26, .18)}L${T(.34, .9)}" fill="none" stroke="${PR_INK.ink}" stroke-width="${f(.34 * sp)}" stroke-linejoin="bevel"/>`
+      + P(`M${T(.34, .9)}Q${T(-.55, .55)} ${T(-.02, 1.5)}`, .2 * sp);
+    else {
+      const n = v >= 0.5 ? 1 : v >= 0.25 ? 2 : 3; s = '';
+      for (let i = 0; i < n; i++) {
+        const dx = -.22 * i, dy = i;
+        s += `<circle cx="${f(x + (-.4 + dx) * sp)}" cy="${f(2 * sp + (-.55 + dy) * sp)}" r="${f(.27 * sp)}" fill="${PR_INK.ink}"/>` + P(`M${T(-.55 + dx, -.45 + dy)}Q${T(-.05 + dx, -.15 + dy)} ${T(.4 + dx, -.75 + dy)}`, .13 * sp);
+      }
+      s += P(`M${T(.4, -.75)}L${T(.4 - .32 * (n + .2), -.75 + 1.3 * (n + .25))}`, .13 * sp);
+    }
+    if (dot) s += `<circle cx="${f(x + 1 * sp)}" cy="${f(1.5 * sp)}" r="${f(.18 * sp)}" fill="${PR_INK.ink}"/>`;
+    return s;
+  }
+
+  // --- systèmes : deux portées, accolade, clés, armure, chiffrage, barres ---
+  const lowG = pc.clefL === 'G', low = lowG ? 'BT' : 'B';
+  const built = sys.map((s, si) => {
+    const T = staffSvg(si, 'T'), B = staffSvg(si, low), D = Math.max(10 * sp, T.hi - B.lo + 2 * sp), o = [];
+    let lo = Math.min(T.lo, si ? -2.6 * sp : 0);
+    const lines = top => { for (let i = 0; i < 5; i++) o.push(`<line x1="${f(x0)}" x2="${f(s.x1)}" y1="${f(top + i * sp)}" y2="${f(top + i * sp)}" stroke="${PR_INK.staff}" stroke-width="${f(.1 * sp)}"/>`); };
+    lines(0); lines(D);
+    const vl = (x, w) => o.push(`<line x1="${f(x)}" x2="${f(x)}" y1="0" y2="${f(D + 4 * sp)}" stroke="${PR_INK.ink}" stroke-width="${f(w)}"/>`);
+    vl(x0, .16 * sp);
+    // accolade
+    const h = D + 4 * sp, w = 1.3 * sp, bx = x0 - .45 * sp, hs = h / 2, half = sg => `M${f(bx)} ${f(hs - sg * hs)}C${f(bx - .9 * w)} ${f(hs - sg * hs * .88)} ${f(bx - .1 * w)} ${f(hs - sg * hs * .2)} ${f(bx - w)} ${f(hs)}C${f(bx - .2 * w)} ${f(hs - sg * hs * .18)} ${f(bx - 1.75 * w)} ${f(hs - sg * hs * .84)} ${f(bx)} ${f(hs - sg * hs)}Z`;
+    o.push(`<path fill="${PR_INK.ink}" d="${half(1)}${half(-1)}"/>`);
+    o.push(clefSvg('G', x0 + .5 * sp, 0, sp), clefSvg(lowG ? 'G' : 'F', x0 + .5 * sp, D, sp));
+    const ks = KEY_T[Math.sign(k)];
+    for (let i = 0; i < Math.abs(k); i++) {
+      const kx = x0 + 4.1 * sp + .55 * sp + i * 1.05 * sp, ys = (stf, step) => (4 - (step - STAFF[stf].bot) / 2) * sp;
+      o.push(prAcc(Math.sign(k), kx, ys('T', ks[i]), sp), prAcc(Math.sign(k), kx, D + ys(low, ks[i] - (lowG ? 0 : 14)), sp));
+    }
+    if (!si) {
+      const tx = x0 + (4.1 + Math.abs(k) * 1.05 + 1.6) * sp;
+      for (const top of [0, D]) o.push(`<text x="${f(tx)}" y="${f(top + 1.95 * sp)}" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="${f(2.6 * sp)}" text-anchor="middle">${pc.tn || pc.num}</text>`
+        + `<text x="${f(tx)}" y="${f(top + 3.95 * sp)}" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="${f(2.6 * sp)}" text-anchor="middle">${pc.td || 4}</text>`);
+    } else o.push(`<text x="${f(x0 + .3 * sp)}" y="${f(-1.6 * sp)}" font-family="Georgia,serif" font-style="italic" font-size="${f(1.25 * sp)}" fill="${PR_INK.muted}">${s.ms[0].m}</text>`);
+    s.ms.forEach((M, i) => {
+      const last = i === s.ms.length - 1 && si === sys.length - 1;
+      if (last && S.m1 === pc.measures) { vl(M.x1 - .75 * sp, .16 * sp); vl(M.x1 - .25 * sp, .5 * sp); }
+      else vl(M.x1, .16 * sp);
+    });
+    o.push(T.svg, `<g transform="translate(0 ${f(D)})">${B.svg}</g>`);
+    return { svg: o.join(''), lo, hi: D + B.hi };
+  });
+
+  // --- pages : titre en tête de la 1re, systèmes empilés, espace réparti sur les pages pleines ---
+  const top1 = 44, topN = 16, bottom = PH - 18, gap = 5 * sp, pages = [];
+  let pg = null, cy = 0;
+  for (const b of built) {
+    if (!pg || cy - b.lo + b.hi > bottom) { pg = { items: [], top: pages.length ? topN : top1 }; pages.push(pg); cy = pg.top; }
+    const yy = cy - b.lo; pg.items.push({ b, y: yy }); cy = yy + b.hi + gap;
+  }
+  return pages.map((p, pi) => {
+    if (pi < pages.length - 1 && p.items.length > 1) {
+      const last = p.items[p.items.length - 1], extra = Math.min(bottom - (last.y + last.b.hi), (p.items.length - 1) * 8 * sp) / (p.items.length - 1);
+      p.items.forEach((it, i) => { it.y += extra * i; });
+    }
+    let h = `<svg class="pr-page" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" width="${PW}mm" height="${PH}mm"><rect width="${PW}" height="${PH}" fill="#fff"/>`;
+    if (!pi) {
+      h += `<text x="${PW / 2}" y="24" text-anchor="middle" font-family="'Playfair Display',Georgia,serif" font-style="italic" font-weight="700" font-size="8" fill="${PR_INK.ink}">${esc(pc.title)}</text>`;
+      if (pc.sub) h += `<text x="${PW / 2}" y="31.5" text-anchor="middle" font-family="Georgia,serif" font-size="3.6" fill="${PR_INK.muted}">${esc(pc.sub)}</text>`;
+      h += `<text x="${ML}" y="39" font-family="Georgia,serif" font-size="3.4" fill="${PR_INK.ink}"><tspan font-family='${MUSIC_FONT}' font-size="4.2">♩</tspan> = ${Math.round(pc.bpm)}</text>`;
+      if (S.m0 > 1 || S.m1 < pc.measures) h += `<text x="${PW - MR}" y="39" text-anchor="end" font-family="Georgia,serif" font-style="italic" font-size="3.2" fill="${PR_INK.muted}">mesures ${S.m0} à ${S.m1}</text>`;
+    }
+    for (const it of p.items) h += `<g transform="translate(0 ${f(it.y)})">${it.b.svg}</g>`;
+    const foot = [pages.length > 1 ? `${pi + 1} / ${pages.length}` : '', !pi && opt.fing !== 'off' && anyCalc ? 'Doigtés en italique : proposés par Legato' : '', !pi && pc.rh && pc.src ? pc.src : ''].filter(Boolean).join('   ·   ');
+    h += `<text x="${PW / 2}" y="${PH - 9}" text-anchor="middle" font-family="Georgia,serif" font-size="2.6" fill="${PR_INK.muted}">${esc(foot)}</text>`;
+    return h + '</svg>';
+  });
+}
+function prAcc(a, x, y, s) {
+  const f = v => v.toFixed(2), c = PR_INK.ink, w = s * 0.1;
+  const L = (x1, y1, x2, y2, ww = w) => `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${c}" stroke-width="${f(ww)}"/>`;
+  const Pg = pts => `<polygon points="${pts.map(([u, v]) => f(x + u * s) + ',' + f(y + v * s)).join(' ')}" fill="${c}"/>`;
+  if (a > 0) return L(x - .2 * s, y - 1.3 * s, x - .2 * s, y + 1.15 * s) + L(x + .2 * s, y - 1.15 * s, x + .2 * s, y + 1.3 * s)
+    + [-.33, .33].map(k => Pg([[-.55, k + .22], [.55, k - .02], [.55, k - .22], [-.55, k + .02]])).join('');
+  if (a < 0) return L(x - .3 * s, y - 1.75 * s, x - .3 * s, y + .5 * s)
+    + `<path d="M${f(x - .3 * s)} ${f(y + .5 * s)}C${f(x + .65 * s)} ${f(y + .05 * s)} ${f(x + .6 * s)} ${f(y - .7 * s)} ${f(x - .3 * s)} ${f(y - .2 * s)}" fill="none" stroke="${c}" stroke-width="${f(s * .155)}"/>`;
+  return L(x - .25 * s, y - 1.25 * s, x - .25 * s, y + .45 * s) + L(x + .25 * s, y - .45 * s, x + .25 * s, y + 1.25 * s)
+    + [-.33, .33].map(k => Pg([[-.25, k + .12], [.25, k + .02], [.25, k - .16], [-.25, k - .06]])).join('');
+}
+// vue « Imprimer » : aperçu des pages, options, puis la fenêtre d'impression du navigateur (« Enregistrer au format PDF »)
+function prRender() {
+  const pc = P.pc, part = PR.part === 'part' && (P.m0 > 1 || P.m1 < pc.measures);
+  const S = prScore(pc, P.notes, part ? P.m0 : 1, part ? P.m1 : pc.measures), pages = prPages(S, PR);
+  $('#pr-pages').innerHTML = pages.join('');
+  $('#pr-info').textContent = pages.length + (pages.length > 1 ? ' pages' : ' page') + ' · ' + (S.m1 - S.m0 + 1) + ' mesures';
+  document.querySelectorAll('#pr-fing button').forEach(b => b.classList.toggle('on', b.dataset.v === PR.fing));
+  document.querySelectorAll('#pr-size button').forEach(b => b.classList.toggle('on', b.dataset.v === PR.size));
+  const pt = $('#pr-part'); pt.hidden = !(P.m0 > 1 || P.m1 < pc.measures);
+  document.querySelectorAll('#pr-part button').forEach(b => { b.classList.toggle('on', b.dataset.v === (part ? 'part' : 'all')); if (b.dataset.v === 'part') b.textContent = 'mes. ' + P.m0 + '-' + P.m1; });
+}
+function prOpen() {
+  if (P.mode !== 'wait' && P.running) { P.running = false; metroCancel(); }
+  $('#p-sheet').hidden = true; closePicker();
+  $('#pr-title').textContent = P.pc.title;
+  show('print'); prRender();
+}
+function prClose() { show('play'); layout(); syncBar(); wake(); }
+const prSet = (key, v) => { PR[key] = v; LS.set('print', { fing: PR.fing, size: PR.size, part: PR.part }); prRender(); };
+
 /* ---------- écran de jeu ---------- */
 const PCT = [50, 60, 70, 80, 90, 100];
 const FINGL = { all: 'Doigtés', changes: 'Positions', off: 'Sans doigtés' };
@@ -1674,7 +2032,7 @@ function findPiece(id) { return PIECES.concat(SCALES, imports()).find(p => p.id 
 /* ---------- navigation ---------- */
 function show(v) {
   view = v;
-  $('#v-home').hidden = v !== 'home'; $('#v-diag').hidden = v !== 'diag'; $('#v-play').hidden = v !== 'play'; $('#v-read').hidden = v !== 'read'; $('#v-cat').hidden = v !== 'cat';
+  $('#v-home').hidden = v !== 'home'; $('#v-diag').hidden = v !== 'diag'; $('#v-play').hidden = v !== 'play'; $('#v-read').hidden = v !== 'read'; $('#v-cat').hidden = v !== 'cat'; $('#v-print').hidden = v !== 'print';
   if (v === 'cat') catOpen();
   if (v === 'read') { rdSync(); rdStart(); }
   if (v !== 'play' && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -1696,6 +2054,7 @@ window.addEventListener('popstate', () => {
   HIST.guard = false;
   if (view === 'home') return;
   if (view === 'play' && (PK || !$('#p-sheet').hidden)) { closePicker(); $('#p-sheet').hidden = true; histSync(); }
+  else if (view === 'print') prClose();
   else show('home');
 });
 document.addEventListener('click', e => {
@@ -1757,6 +2116,16 @@ $('#p-go').onclick = () => { P.running = true; syncBar(); };
 $('#p-restart').onclick = restart;
 $('#p-set').onclick = () => { $('#p-sheet').hidden = !$('#p-sheet').hidden; };
 $('#p-close').onclick = () => { $('#p-sheet').hidden = true; };
+$('#p-print').onclick = prOpen;
+$('#pr-back').onclick = () => prClose();
+$('#pr-fing').onclick = e => { const b = e.target.closest('[data-v]'); if (b) prSet('fing', b.dataset.v); };
+$('#pr-size').onclick = e => { const b = e.target.closest('[data-v]'); if (b) prSet('size', b.dataset.v); };
+$('#pr-part').onclick = e => { const b = e.target.closest('[data-v]'); if (b) prSet('part', b.dataset.v); };
+$('#pr-go').onclick = () => window.print();
+// le PDF prend le titre de la page comme nom de fichier
+let prDocTitle = '';
+window.addEventListener('beforeprint', () => { if (view === 'print' && P) { prDocTitle = document.title; document.title = P.pc.title + ' - Legato'; } });
+window.addEventListener('afterprint', () => { if (prDocTitle) { document.title = prDocTitle; prDocTitle = ''; } });
 const applyRange = () => { let a = +$('#p-m0').value, b = +$('#p-m1').value; if (b < a) { b = a; $('#p-m1').value = b; } P.setRange(a, b); syncBar(); };
 $('#p-m0').onchange = applyRange; $('#p-m1').onchange = applyRange;
 $('#p-loop').onchange = e => { P.loop = e.target.checked; };
@@ -2269,8 +2638,12 @@ document.addEventListener('keyup', e => { if (kbDown[e.code] !== undefined) { no
 
 $('#foot').textContent = `Legato v${APP_VERSION} · ${APP_DATE}`;
 measureClefs();
-if (document.fonts) document.fonts.load('40px "Noto Music"', G_CLEF + F_CLEF).then(measureClefs, measureClefs);
+const clefsReady = () => { measureClefs(); if (view === 'print') prRender(); };
+if (document.fonts) document.fonts.load('40px "Noto Music"', G_CLEF + F_CLEF).then(clefsReady, clefsReady);
 show('home'); midiInit(); requestAnimationFrame(frame);
+// lien direct vers la partition à imprimer : #imprimer=<id du morceau>
+const prLink = /^#imprimer=(.+)$/.exec(location.hash), prPc = prLink && findPiece(decodeURIComponent(prLink[1]));
+if (prPc) { openPiece(prPc); prOpen(); }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register(`sw.js?v=${APP_VERSION}`).catch(() => {});
 </script>
 </body>

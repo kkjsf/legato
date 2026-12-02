@@ -11,7 +11,7 @@ Matériel cible (confirmé par Simon le 2026-11-06) : **Yamaha P-145** branché 
 
 ## Statut
 
-**v14 vérifiée en ligne (2026-11-10, `4c8dee3`** : revue complète corrigée, 9 bugs + doigtés ; worker `v=14`, cache `legato-v14`, 132 / 132 sur kkjsf.github.io en 800 x 360, Sarabande perso absente ; 133 / 133 en local avec elle ; pas essayée sur le téléphone ni sur le P-145) ; **v13 vérifiée en ligne (2026-11-10, `8c30130`** : doigtés calculés revus, Sarabande mes. 2 et 10 en 1-2-4, mes. 14-15 dans une seule position ; worker `v=13`, 119 / 119 sur kkjsf.github.io en 800 x 360 au 2e passage, le 1er n'ayant raté que le métronome en temps réel, volet masqué ; Sarabande perso absente en ligne, 120 / 120 en local avec elle) ; **v12 vérifiée en ligne (2026-11-10, `66818e1`** : 5 niveaux, tri ; worker `v=12`, 117 / 117 sur kkjsf.github.io en 800 x 360) ; **v11 vérifiée en ligne (2026-11-10, `7c85238`** : catalogue PDMX ; worker `v=11`, cache `legato-v11`, 116 / 116 sur kkjsf.github.io en 800 x 360) ; **v10 vérifiée en ligne (2026-11-10, `bffd6d1`** : import MusicXML, lecture ; worker `v=10`, cache `legato-v10`, 110 / 110 sur kkjsf.github.io en 800 x 360, Sarabande perso absente) ; **v9 vérifiée en ligne (2026-11-09, `2ad76b7`** : worker `v=9`, cache `legato-v9`, 88 / 89 sur kkjsf.github.io, Sarabande perso absente, seul échec le métronome en temps réel bridé par le volet) ; v8 en ligne ; v7 vérifiée en ligne (`36971fe`) ; v6 vérifiée en ligne (`78240ec` : worker `v=6`, cache `legato-v6`, 62 / 62 sur kkjsf.github.io, la Sarabande perso n'y étant pas), v2 = la première vraie version : https://kkjsf.github.io/legato/, dépôt
+**v15 (2026-12-02) : partition à imprimer en PDF, avec doigtés** (voir plus bas ; vérification en ligne : voir la section v15) ; **v14 vérifiée en ligne (2026-11-10, `4c8dee3`** : revue complète corrigée, 9 bugs + doigtés ; worker `v=14`, cache `legato-v14`, 132 / 132 sur kkjsf.github.io en 800 x 360, Sarabande perso absente ; 133 / 133 en local avec elle ; pas essayée sur le téléphone ni sur le P-145) ; **v13 vérifiée en ligne (2026-11-10, `8c30130`** : doigtés calculés revus, Sarabande mes. 2 et 10 en 1-2-4, mes. 14-15 dans une seule position ; worker `v=13`, 119 / 119 sur kkjsf.github.io en 800 x 360 au 2e passage, le 1er n'ayant raté que le métronome en temps réel, volet masqué ; Sarabande perso absente en ligne, 120 / 120 en local avec elle) ; **v12 vérifiée en ligne (2026-11-10, `66818e1`** : 5 niveaux, tri ; worker `v=12`, 117 / 117 sur kkjsf.github.io en 800 x 360) ; **v11 vérifiée en ligne (2026-11-10, `7c85238`** : catalogue PDMX ; worker `v=11`, cache `legato-v11`, 116 / 116 sur kkjsf.github.io en 800 x 360) ; **v10 vérifiée en ligne (2026-11-10, `bffd6d1`** : import MusicXML, lecture ; worker `v=10`, cache `legato-v10`, 110 / 110 sur kkjsf.github.io en 800 x 360, Sarabande perso absente) ; **v9 vérifiée en ligne (2026-11-09, `2ad76b7`** : worker `v=9`, cache `legato-v9`, 88 / 89 sur kkjsf.github.io, Sarabande perso absente, seul échec le métronome en temps réel bridé par le volet) ; v8 en ligne ; v7 vérifiée en ligne (`36971fe`) ; v6 vérifiée en ligne (`78240ec` : worker `v=6`, cache `legato-v6`, 62 / 62 sur kkjsf.github.io, la Sarabande perso n'y étant pas), v2 = la première vraie version : https://kkjsf.github.io/legato/, dépôt
 public `git@github.com:kkjsf/legato.git`, Pages sur `main`, racine. Historique : `7af8a49`
 prototype v1, `a0bfb8c` palette de Harmonic Atlas (or = main droite, violet = main gauche, crème
 des touches, titre en Playfair Display), puis `72b5781` v2 (partition qui défile, métronome, démo). Le premier déploiement Pages
@@ -24,6 +24,45 @@ Si Pages recoince : pousser un commit vide plutôt qu'attendre la relance. **Vé
 `maquettes.html` est exclu par `.gitignore` (ne pas le publier). **Essayé sur le vrai
 P-145 en v9 : « ça marche bien sur P145 » (Simon, 2026-11-10)**, sans plus de détail (latence mesurée, son par l'audio USB : pas précisé). Le lien avec Harmonic Atlas est mis de côté à la demande de Simon. Livraison : bumper
 `APP_VERSION` (le worker en dérive son cache `legato-v<N>`), lancer les tests, commit, push.
+
+### v15 (2026-12-02) : partition à imprimer (PDF), avec doigtés
+
+Demande de Simon : « imprimer proprement en belles partitions PDF », « avec doigtés si possible ».
+
+- Bouton **Imprimer la partition (PDF)** dans le volet du morceau, nouvel écran `#v-print` : aperçu
+  des pages A4 et barre d'options (gardées dans `LS 'print'`) :
+  - Doigtés : **Doigtés** (tous), **Positions** (seulement les changements de position), **Sans** ;
+  - Taille : **Normale** (interligne 1,75 mm) ou **Grande** (2,3 mm) ;
+  - **Tout** / **Passage** (la plage de mesures choisie, bouton caché quand elle couvre tout le morceau) ;
+  - **Imprimer · PDF** lance `window.print()` ; le nom du PDF vient du titre (`document.title` changé
+    le temps de l'impression). Dans la fenêtre d'impression, « Enregistrer au format PDF ».
+- Lien direct `#imprimer=<id>` (ouvre le morceau puis l'écran d'impression) : sert aux tests et à
+  Chrome headless.
+- Moteur de gravure propre à l'impression (`prScore`, `prPages`), qui réutilise `engrave` :
+  - temps calés sur la grille de 1/24 ; un MIDI « flou » (plus de 20 % des notes hors grille) est
+    recalé au 1/4 ou au 1/3 de temps, avec prolongation legato ;
+  - notes coupées aux barres de mesure et en valeurs écrivables, liées ; triolets (valeur écrite =
+    1,5 x durée, « 3 » sur la ligature) ;
+  - silences dans les trous, alignés sur leur propre valeur ; mesure vide = pause ;
+  - espacement en ressorts (1,25 + 2,5 x racine(durée) interlignes) ; **coupure des lignes
+    équilibrée** (programmation dynamique, coût (1 - remplissage)² + 0,01 par ligne, plus de mesure
+    seule sur la dernière ligne) ;
+  - ligatures inclinées (pente 1 interligne au plus), liaisons au-dessus ou en dessous selon la
+    hampe, demi-liaisons aux sauts de ligne ;
+  - accolade, clés, armure, chiffrage au premier système, numéro de mesure en début de ligne,
+    double barre finale ; pages remplies justifiées verticalement ;
+  - en-tête : titre en Playfair Display italique, sous-titre, ♩ = tempo ; pied de page « n / N ·
+    Doigtés en italique : proposés par Legato · source » (source pour les morceaux intégrés).
+- Doigtés : main droite au-dessus de la portée (or `#7a5a0c`), main gauche contre les notes
+  (violet `#4e3f86`) ; doigt écrit ou corrigé au doigt **en gras**, doigt calculé en *italique*.
+  Les corrections faites dans l'appli sont reprises. Notes en noir.
+- Tests : section 10 de `tools/test_engine.js` (11 contrôles : Menuet 1 page / 101 têtes / 101
+  doigts, lignes équilibrées 1-5-9-13, note coupée à la barre et liée, silences, triolet, MIDI flou
+  recalé, gras / italique, mode Sans, Grande, Passage, retour au jeu). En local : 142 / 143, seul
+  échec le métronome en temps réel bridé par le volet (la v14 échoue de même dans le volet).
+- Vérifié aussi : Evil Morty 2 pages, One Summer's Day 9 pages (1 578 têtes, 117 ms), Married Life
+  6 pages, Sarabande MIDI 1 page en 3/2, aucun NaN ; vrais PDF par Chrome headless : Menuet 1 page,
+  Menuet en sol mineur 2 pages, Mélodie de Schumann 2 pages, A4 595 x 842 pt.
 
 ### v14 (2026-11-10, en ligne, `4c8dee3`) : la revue corrigée, doigtés revus
 
@@ -413,6 +452,64 @@ sol mineur 71 %, Ode 67 %, Clair de lune 76 %. Tests : 64 (les 12 gammes en une 
   public**. Transcrite (16 mesures, 3/2, ré mineur, accords MD + basse) en MIDI **personnel**
   `perso/Sarabande_Haendel_HWV437_8notes.mid`, dossier `perso/` ignoré par git : à copier sur le
   téléphone et à ouvrir par « Importer un MIDI » (reste sur l'appareil, sans doigtés).
+- **Evil Morty Theme** (2026-11-23, demande de Simon) = *For the Damaged Coda* (Blonde Redhead),
+  **arrangement PianoMania**, depuis l'aperçu gratuit `[Preview] Rick and Morty - Evil Morty Theme.pdf`
+  (page 1/3 seulement : **15 mesures**, 4/4, 3 bémols, noire = 71). Arrangement protégé, donc
+  **hors dépôt** : `perso/Evil_Morty_Theme_PianoMania.musicxml`, à copier sur le téléphone et à ouvrir par
+  « Importer MIDI ou MusicXML ». Transcrit depuis les **positions des glyphes du PDF** (Sibelius, police
+  Opus, PyMuPDF : portées tirées des traits, hauteur = demi-interlignes sous la 5e ligne), donc sans
+  lecture à l'œil : 192 têtes de notes dans le PDF et dans le fichier, mêmes hauteurs ; 186 notes une
+  fois les 3 liaisons fondues. Générateur : `perso/evil_morty_build.py <sortie>` (les mesures y sont
+  écrites en clair). Vérifié dans l'appli servie en local : armure, tempo 71, doigtés calculés partout.
+  **Recoupé avec le MIDI de l'aperçu** (`[Preview] Rick and Morty - Evil Morty Theme.mid`, fourni par Simon) : 184 / 186
+  notes identiques (hauteur, attaque, durée) ; les 2 écarts = le Mi♭ final que le MIDI tient au-delà de la dernière
+  barre (liaison vers la page 2), gardé arrêté sur la barre. Le MIDI a corrigé une erreur de lecture : mes. 1-2, la
+  2e blanche de la MG est un Ré♭ (altération valable toute la mesure), pas un Ré. Piège à retenir pour la prochaine
+  transcription par glyphes : **reporter les altérations accidentelles jusqu'à la barre**.
+  Pas de doigtés écrits dans l'aperçu. Les pages 2 et 3 sont payantes sur pianomania.net.
+  **Doigtés écrits (2026-11-23)**, relevés sur la vidéo d'AtinPiano (youtube `wbY97-hdD5c`, même arrangement,
+  mains filmées d'au-dessus) : `FRH` / `FLH` du générateur, un chiffre par note, `<technical><fingering>` dans le
+  fichier, 186 / 186 notes doigtées, plus rien de calculé. Méthode : vidéo 1080p lue dans le navigateur, image
+  copiée dans un canvas (le flux MSE de YouTube n'est pas « tainted »), touches repérées au pixel (noires sur une
+  ligne), notes qui tombent lues par colonne (vitesse 257 px/s en 1080p, bas de la barre = attaque) pour caler
+  chaque note de la partition sur la vidéo à 0,05 s près, puis images zoomées en CSS au moment de chaque attaque.
+  Ce qu'on voit : MD mes. 1-5 en **2-1-2** (pas 4-2-4 / 3-1-3), mes. 4 bascule en 3-1-3 pour le Mi♭, mes. 6 en
+  4-2-4, mes. 7 Do-Sol 3-1, mes. 8 2-1, mes. 9 Mi♭-Do-La♭ 3-2-1, mes. 10 4-2-1-2 ; MG mes. 7-8 accords en 3-1 puis
+  5-1 (pouce sur le Si♭ et le La♭) ; mes. 12-15 la MG monte jouer Do 4 / Mi♭-Sol 4 / Fa 4 (pouce en haut : Mi♭-Sol
+  en 2-1, Fa au pouce, Ré 3), MD octaves 1-5 et Ré 4, Mi♭ 4 au pouce. **Moins sûr** : les doubles croches de MG
+  qui sautent à l'octave grave (mes. 12-15, image floue, mises en 2 puis 5-1) et les basses tenues des mes. 1-6 et
+  9-10 (3, 4, 3, 3, 3 : main posée, doigt peu lisible). Pour le téléphone : supprimer l'ancien import et réimporter
+  le fichier (sinon les corrections au doigt `legato-fing-<id>` de l'ancien import restent attachées à lui).
+- **Married Life (Up) et One Summer's Day, arrangements AtinPiano (2026-11-27, Patreon de Simon)** : hors dépôt,
+  `perso/Married_Life_Up_AtinPiano.musicxml` (174 mes. en 3/4, 659 notes, noire = 175) et
+  `perso/One_Summers_Day_AtinPiano.musicxml` (92 mes., m. 43 en 2/4, 1 425 notes, noire = 65 puis 103 au Più mosso
+  m. 68). Notes = les MIDI du Patreon (jeu libre d'Atin à 120 fixe, donc rythme reconstruit) ; doigtés lus sur ses
+  vidéos YouTube (`jHouCxv3Y1M`, `DEXr8kAesCY`). Chaîne dans `perso/transcription_video/` (venv + yt-dlp + MediaPipe
+  dans le dossier temporaire, à refaire) : clavier calé sur les touches noires (`calib.py`), barres qui tombent
+  lues sur une ligne au-dessus du clavier pour caler vidéo et MIDI à ~15 ms près (`align.py`), mains MediaPipe à
+  chaque attaque (`hands.py`), doigt = bout de doigt le plus proche de la touche, lissé par une programmation
+  dynamique de jouabilité (`decode.py`), rythme par suivi de temps à phase (`meter.py`, Up) ou à nombre de temps
+  imposé + ancres relevées sur la partition PDF (`meter_fixed.py`, `osd_anchors.py`, One Summer's Day), accords
+  arpégés ramenés sur le temps, MusicXML écrit par `mxl.py` (voix, liaisons, triolets, mesures de longueur variable).
+  **Fiabilité des doigtés : PAS garantie.** Up : 91 % des notes ont un bout de doigt net sur la touche ; One Summer's
+  Day : 75 % ; le reste est tranché par le modèle. Contrôle décisif fait sur Evil Morty (vidéo sombre, éclairage
+  cyan) : la méthode automatique ne retrouve que **58 % des doigtés relevés à l'oeil le 23/11**, avec une erreur
+  systématique (MediaPipe pose un faux index entre le pouce et l'index réel : 2-1-2 lu 3-1-3). Vérifié sur image
+  zoomée : l'oeil avait raison. Donc ces doigtés sont un premier jet, à revoir à l'image mesure par mesure.
+  Test à l'aveugle sur Up le même jour (12 notes MD tirées au hasard, image zoomée x1,3, doigt lu avant de voir la
+  réponse) : 1 accord sur 9 lectures, et la machine donne presque toujours **un doigt de plus** que l'oeil (3 pour 2,
+  2 pour 1), la même erreur que sur Evil Morty. Les lectures à l'oeil sur ces vignettes sont elles-mêmes peu sûres
+  (mains de dessus, doigts serrés). Conclusion : les doigtés automatiques des deux fichiers ne sont pas utilisables
+  tels quels ; seule une lecture note par note sur image zoomée x2 (méthode du 23/11) est fiable, et elle coûte
+  environ une image pour 6 notes. **Sur demande de Simon, les doigtés automatiques ont été retirés des deux fichiers
+  le même jour** (Legato affiche « doigtés calculés ») ; les doigts vidéo restent dans les `.pkl` de la chaîne si on
+  veut les reprendre comme point de départ d'une relecture. Corrections vérifiées par Simon sur la vidéo : dictionnaire
+  `FIX` de `perso/transcription_video/make_up.py` ((tick MIDI, hauteur) -> doigt), seuls doigts écrits du fichier, Legato
+  calcule le reste. 2026-11-27 : premier Fa MG (Fa2... Fa3, tick 927) = 3, ce que la lecture vidéo donnait aussi.
+  Evil Morty complet : les notes se lisent sur la vidéo (`vnotes2.py`, 169 / 186 notes de l'aperçu retrouvées), pas
+  encore transcrit. Rythme d'Up et de One Summer's Day : quelques mesures de rubato (Up m. 29-31, 112-117) restent
+  approximatives ; One Summer's Day suit les 92 mesures du PDF « Transcribed by Pseudo », avec les variantes jouées
+  par Atin (m. 7 : Ré-Ré au lieu de Ré-Do).
 - Tests : 43 contrôles (répertoire : nombre de notes, fin sur la barre, doigtés partout). Dans le
   volet navigateur bridé à 1 image/s, le contrôle de régularité du métronome en temps réel échoue
   (un à-coup au-delà de 250 ms) : bridage du volet, pas de l'appli (passé en v2 / v3).
@@ -580,6 +677,14 @@ complète : 7 à 8 sessions (détail par lot dans la section « Ce que ça chang
   `METRO.nodes` hors d'un morceau en cours.
 - Métronome : ne jamais programmer un clic avec un retard négatif (il part tout de suite, en
   retard de la latence de sortie). D'où les 250 ms d'avance et les 0,3 s avant le décompte.
+
+- Impression : `@page` A4 sans marge, chaque page est un SVG `viewBox 0 0 210 297` affiché en
+  210 x 296 mm (297 donnait une page blanche de plus). Vérifier un vrai PDF avec Chrome headless :
+  `chrome.exe --headless=new --disable-gpu --user-data-dir=<tmp> --no-pdf-header-footer
+  --virtual-time-budget=8000 --print-to-pdf=x.pdf "http://localhost:8133/#imprimer=<id>"`, puis
+  compter les pages (PyMuPDF).
+- Le volet garde l'ancien worker : après un changement de version en local, désinscrire le worker
+  et vider les caches avant de tester.
 
 ## Pièges des maquettes
 
