@@ -101,12 +101,13 @@ export async function run() {
     ok('métronome : suit le tempo % (repris sans doublon)', after.length >= 2 && after[0].b >= Math.ceil(tb - 1e-6) && after.every((c, i) => !i || c.b === after[i - 1].b + 1));
     // régularité en temps réel (2,5 s) : le moteur avance avec l'horloge, les clics doivent tomber tous les 60/bpm
     if (ac().state === 'running') {
-      restart(); P.running = true; METRO.log.length = 0;
+      P.running = false;
       const yieldNow = () => new Promise(res => { const c = new MessageChannel(); c.port1.onmessage = res; c.port2.postMessage(0); });
       // volet visible : la boucle de l'appli avance déjà le moteur ; volet masqué (rAF figé) : on l'avance ici
       let frames = 0; const tick = () => { frames++; if (frames < 30) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
       const t0w = performance.now(); while (performance.now() - t0w < 400) await yieldNow();
-      const rafLive = frames >= 15;
+      const rafLive = frames >= 4; // le volet peut tourner à 30 images/s : au-dessous de 4 en 400 ms, il est masqué
+      restart(); P.running = true; METRO.log.length = 0; // seulement une fois la page revenue au calme après les tests d'avant
       let last = performance.now(); const end = last + 2500;
       if (rafLive) await new Promise(res => setTimeout(res, 2500));
       else while (performance.now() < end) { const now = performance.now(); if (now - last >= 8) { P.step((now - last) / 1000); metroRun(); last = now; } await yieldNow(); }
@@ -636,6 +637,64 @@ export async function run() {
       ok('vue Imprimer : aperçu, « Grande » = interligne de 1,75 à 2,3 mm, « Passage » = mesures choisies', view === 'print' && n1 === 1.75 && n2 === 2.3 && /4 mesures/.test(part), `${n1} -> ${n2} mm (${big}) · ${part}`);
       prClose(); ok('vue Imprimer : retour au morceau', view === 'play');
       Object.assign(PR, JSON.parse(prBefore));
+    }
+
+    // ---------- 11. v16 : audit du 17 décembre ----------
+    {
+      const mk = (data, extra) => build(Object.assign({ id: 'test-au', title: 'Essai', sub: '', bpm: 90, num: 4, hands: 'B', pct: 100, src: '', key: 0, data }, extra));
+      const play = plan => { let g = 0; const todo = plan.slice(); while (!P.done && g++ < 20000) { P.step(1 / 60); while (todo.length && P.t >= todo[0][0]) P.input(todo.shift()[1], 80); } };
+      // boucle en mode tempo : le tour suivant part seul
+      SET.view = 'fall'; openPiece(menuet); P.hands = 'R'; P.mode = 'tempo'; P.setRange(1, 2); P.loop = true; syncBar(); $('#p-go').click();
+      let g = 0, back = false, last = P.t; while (g++ < 5000 && !back) { P.step(1 / 60); if (P.t < last - 1) back = true; last = P.t; }
+      const t0 = P.t; for (let i = 0; i < 60; i++) P.step(1 / 60);
+      ok('boucle en tempo : le tour suivant repart tout seul', back && P.running && P.t > t0 && $('#p-start').hidden && $('#p-play').textContent === '⏸');
+      // deux voix sur la même touche : un seul doigt, une seule note comptée, un seul son
+      const tw = mk([[60, 0, 1, 1], [60, 0, 4, 1], [64, 1, 1, 1], [60, 0, 1, 0]]), rh = tw.notes.filter(n => n.hand === 'R' && n.midi === 60);
+      ok('voix doublées : même doigt, la plus longue mène', rh[0].dup && !rh[1].dup && rh[0].f === rh[1].f, rh.map(n => n.f + (n.dup ? ' double' : '')).join(' / '));
+      openPiece(tw); P.mode = 'tempo'; P.hands = 'B'; restart(); P.running = true; play([[0, 60], [1, 64]]); let r2 = P.result();
+      ok('voix doublées et unisson des deux mains : un appui par touche suffit (tempo)', r2.acc === 100 && r2.tot === 3 && !r2.extra, r2.ok + '/' + r2.tot);
+      SET.accomp = 'piano'; SET.sound = 'other'; P.hands = 'L'; P.mode = 'tempo'; restart(); P.running = true; sent.length = 0; play([[0, 60]]);
+      ok('voix doublées : envoyées une seule fois au piano', ons().filter(s => s.d[1] === 60).length === 1);
+      P.hands = 'R'; P.mode = 'wait'; restart(); setFinger(P.notes.find(n => n.dup), 4);
+      ok('voix doublées : la correction d\'un doigt vaut pour les deux', P.notes.filter(n => n.hand === 'R' && n.midi === 60).every(n => n.f === 4) && new Player(tw).notes.filter(n => n.hand === 'R' && n.midi === 60).every(n => n.f === 4));
+      setFinger(P.notes.find(n => n.dup), 0);
+      // pause en mode attente
+      openPiece(menuet); P.hands = 'R'; P.mode = 'wait'; restart(); P.running = false; const tp = P.t; menuet.notes.filter(n => n.hand === 'R').slice(0, 5).forEach(n => P.input(n.midi, 80));
+      ok('attente en pause : les notes jouées ne font pas avancer le morceau', P.t === tp && !P.notes.some(n => n.pre || n.st === 'ok'));
+      // une faute sur 250 notes n'est pas 100 %
+      P.running = true; P.notes = Array.from({ length: 250 }, (_, i) => ({ hand: 'R', midi: 60, on: i, dur: 1, st: i ? 'ok' : 'err', dt: null }));
+      ok('justesse : 249 / 250 donne 99 %, pas 100 %', P.result().acc === 99);
+      // reprises à trois fins
+      const me = (s, pre = '', post = '') => `<measure>${pre}<note><pitch><step>${s}</step><octave>4</octave></pitch><duration>4</duration></note>${post}</measure>`;
+      const at = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>', rp = '<repeat direction="backward"/>';
+      const en = (n, t, x = '') => `<barline><ending number="${n}" type="${t}"/>${x}</barline>`;
+      const seq = ms => parseMusicXml(`<score-partwise><part-list/><part id="P1">${ms.join('')}</part></score-partwise>`, 'x').data.map(n => 'C.D.EF.G.A.B'[n[0] % 12]).join('');
+      const s1 = seq([me('C', at), me('D', en('1, 2', 'start'), en('1, 2', 'stop', rp)), me('E', en('3', 'start'), en('3', 'stop')), me('F')]);
+      const s2 = seq([me('C', at), me('D', en('1', 'start'), en('1', 'stop', rp)), me('E', en('2', 'start'), en('2', 'stop', rp)), me('F', en('3', 'start'), en('3', 'stop')), me('G')]);
+      const s3 = seq([me('C', at), me('D', en('1', 'start'), en('1', 'stop', rp)), me('E', en('2', 'start'), en('2', 'stop')), me('F')]);
+      ok('reprises : fins 1-2 / 3 et 1 / 2 / 3 jouées en entier', s1 === 'CDCDCEF' && s2 === 'CDCECFG' && s3 === 'CDCEF', [s1, s2, s3].join(' '));
+      // MIDI : la 1re mesure fait foi, 7 bémols gardés, fichier coupé
+      const trk = [0, 0xFF, 0x58, 4, 3, 2, 24, 8, 0, 0xFF, 0x59, 2, 0xF9, 0, 0, 0x90, 60, 80, 0x60, 0x80, 60, 0, 0, 0xFF, 0x58, 4, 2, 2, 24, 8, 0, 0x90, 62, 80, 0x60, 0x80, 62, 0, 0, 0xFF, 0x2F, 0];
+      const by = [...'MThd'].map(c => c.charCodeAt(0)).concat([0, 0, 0, 6, 0, 0, 0, 1, 0, 96], [...'MTrk'].map(c => c.charCodeAt(0)), [0, 0, 0, trk.length], trk);
+      const mi = await importFile(new File([new Uint8Array(by)], 'a.mid')), cut = await importFile(new File([new Uint8Array(by.slice(0, 40))], 'b.mid')).catch(e => e.message);
+      ok('import MIDI : 3/4 gardé malgré un 2/4 plus loin (signalé), 7 bémols, fichier coupé expliqué', mi.num === 3 && mi.key === -7 && mi.warn.length === 1 && /incomplet/.test(cut), `${mi.tn}/${mi.td} · ${mi.key} · ${cut}`);
+      // bilan d'un long morceau
+      const lg = mk(Array.from({ length: 180 }, (_, i) => [60 + i % 5, i * 4, 4, 1])); openPiece(lg); P.mode = 'tempo'; P.notes.forEach((n, i) => { n.st = i % 9 ? 'ok' : 'miss'; }); P.done = true; showResult(P.result());
+      const bx = $('#p-resbox .bars');
+      ok('bilan de 180 mesures : tient dans l\'écran', bx.scrollWidth <= bx.clientWidth + 12 && $('#p-resbox').offsetWidth <= innerWidth, `${bx.scrollWidth} / ${bx.clientWidth} px`);
+      $('#p-res').hidden = true;
+      // calibrage : arrêt et sortie de l'écran coupent les clics
+      const realBeep = window.beep; let live = 0; window.beep = () => { live++; return { stop() { live--; } }; };
+      show('diag'); calStart(); const n1 = live; calStop(); const n2 = live; calStart(); show('home'); window.beep = realBeep;
+      ok('calibrage : arrêter ou quitter l\'écran coupe les clics prévus', n1 === CAL_N && n2 === 0 && live === 0 && !CAL.on);
+      // son après une interruption : horodatage périmé ignoré
+      const a = ac(), real = a.getOutputTimestamp; a.getOutputTimestamp = () => ({ contextTime: a.currentTime + 0.001, performanceTime: performance.now() - 4000 });
+      const late = acAt(0) - a.currentTime; delete a.getOutputTimestamp;
+      ok('son : pas de retard après une interruption de l\'audio', late < 0.05 && a.getOutputTimestamp === real, late.toFixed(3) + ' s');
+      // piano débranché
+      openPiece(menuet); key(60); input.state = 'disconnected'; midiRefresh();
+      ok('piano débranché : signalé dans le morceau, touches relâchées', $('#p-toast').textContent === 'Piano débranché' && !$('#p-toast').hidden && !MIDI.down.size);
+      input.state = 'connected'; midiRefresh();
     }
   } catch (e) {
     ok('exception', false, e.stack);

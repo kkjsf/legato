@@ -25,6 +25,44 @@ Si Pages recoince : pousser un commit vide plutôt qu'attendre la relance. **Vé
 P-145 en v9 : « ça marche bien sur P145 » (Simon, 2026-11-10)**, sans plus de détail (latence mesurée, son par l'audio USB : pas précisé). Le lien avec Harmonic Atlas est mis de côté à la demande de Simon. Livraison : bumper
 `APP_VERSION` (le worker en dérive son cache `legato-v<N>`), lancer les tests, commit, push.
 
+### v16 (2026-12-17) : audit complet, bugs corrigés
+
+Demande de Simon : « audit complet et répare les bugs s'il y en a et redéploie ». Code relu en entier, catalogue passé
+dans l'import, les doigtés et l'impression. **156 / 156 tests** en 800 x 360 (13 nouveaux, section 11 de
+`tools/test_engine.js`), chaque bug reproduit avant correction, sauf mention « lu dans le code ».
+
+- **Deux voix d'une main sur la même touche** (212 des 386 premières pièces du catalogue, environ 1 sur 5 parmi les
+  moins de 4 000 notes) : deux doigts pour une touche, et 100 % impossible en tempo (la note doublée restait ratée).
+  `markTwins` (dans `build`) : la plus longue mène, les autres portent `dup` (gardées dans la gravure, sans doigt, sans
+  son, hors du bilan). L'indice des notes ne change pas, donc les corrections au doigt déjà gardées restent bonnes.
+  Même règle pour l'unisson des deux mains : un appui vaut pour les deux.
+- **Boucle en mode tempo** : s'arrêtait après le 1er tour, sans bouton « Lancer ». Le tour suivant repart, décompte compris.
+- **Reprises à trois fins et plus** (1-2 / 3, ou 1 / 2 / 3) : la dernière fin n'était jamais jouée (`lastEnd`).
+- **Import MusicXML** : un `backup` plus long que la mesure ne recule plus avant la barre (notes jouées dans la mesure
+  d'avant, ou perdues au tout début). **Import MIDI** : la 1re mesure (chiffrage) fait foi, un changement est signalé ; 7
+  dièses / bémols gardés ; fichier coupé = message en français.
+- **Attente en pause** : les notes jouées ne font plus avancer le morceau.
+- **Son après une interruption de l'audio** (`acAt`) : horodatage de sortie périmé, les notes partaient avec plusieurs secondes
+  de retard ; ignoré au-delà de 0,5 s d'écart.
+- **Calibrage de la latence** : arrêter ou quitter l'écran coupe les clics (ils continuaient 12 s et pouvaient enregistrer
+  une latence pendant un morceau).
+- **Hors ligne** (`sw.js`) : ouvrir un autre fichier du site dans un onglet remplaçait l'appli gardée ; seule l'appli l'est
+  désormais. `index.html` non téléchargé = installation refusée, l'ancienne version reste.
+- **Bilan** : tient dans l'écran pour les longs morceaux (174 mesures faisaient 2 400 px) ; 99 % au plus s'il manque une
+  note ; « 1 fausse note » ; fausses notes remises à 0 quand on repart du début.
+- **Piano débranché** en plein morceau : signalé, touches relâchées.
+- Petits : case « Boucler » et pastille en phase, temps annoncé au glisser en 6/8, touche de la lecture relâchée hors du
+  clavier, Wake Lock pris trop tard (lu dans le code), aide du clavier pour AZERTY.
+- Non-régression contre la v15 sur 471 pièces du catalogue : 9 415 doigts écrits retrouvés sur 16 135 (9 388 en v15),
+  aucun doigté changé dans les pièces sans note doublée, aucune erreur ni NaN. 9 imports changés : arrondis ou reculs
+  avant la barre et fins de reprise (détail vérifié pour deux d'entre eux).
+- **Le test du métronome en temps réel n'est plus un échec connu** : à 30 images/s, le test croyait le volet masqué et
+  avançait le moteur deux fois (seuil `rafLive`). Le métronome est juste à ± 1 ms.
+
+**Reste à faire** : partie « Ergonomie » de la revue du 2026-11-10 (sauf piano débranché) ; morceaux qui changent de mesure en route (19 % de l'échantillon : barres
+approximatives, signalé) ; imports dans IndexedDB (stockage plein = scores et réglages non gardés, en silence) ;
+suppression d'un import sans confirmation.
+
 ### v15 (2026-12-02, en ligne, `7f9f34c`) : partition à imprimer (PDF), avec doigtés
 
 Demande de Simon : « imprimer proprement en belles partitions PDF », « avec doigtés si possible ».
@@ -240,7 +278,9 @@ Demande de Simon : « je pourrais mettre ce catalogue sur mon tel aussi et l'app
 
 - **Fichier catalogue** `perso/legato-catalogue.zip` (**2 604 pièces, 47 Mo** ; ignoré par git, jamais publié), fait par
   `tools/build_catalog.py` depuis PDMX v9 (Zenodo 15571083 : `PDMX.csv` 225 Mo + `mxl.tar.gz` 1,9 Go,
-  téléchargés dans `perso/pdmx/`, lus en flux). Zip **stocké** (sans recompression) : `index.json`
+  téléchargés dans `perso/pdmx/`, lus en flux ; **supprimés le 2026-12-15** pour alléger le dossier avant
+  changement de PC : seul le zip produit reste, il suffit à l'appli ; pour reconstruire, retélécharger les deux
+  fichiers depuis Zenodo dans `perso/pdmx/` puis relancer le script). Zip **stocké** (sans recompression) : `index.json`
   (colonnes `id, titre, compositeur, niveau 1-3, mesures, notes, doigtés écrits, note x10, licence`,
   classé des mieux notés aux autres) + `mxl/<id>.mxl` (id = 16 premiers caractères du hash PDMX).
 - **Sélection** : piano seul (pistes MIDI 0 à 7, une ou deux), `subset:no_license_conflict`,
@@ -696,3 +736,38 @@ complète : 7 à 8 sessions (détail par lot dans la section « Ce que ça chang
 - Le fichier garde `<meta charset>` et `<meta viewport>` pour s'ouvrir correctement en local (le
   serveur Python n'envoie pas de charset).
 - Le volet navigateur masqué rend un `file://` à 0 px de large : vérifier via le serveur local.
+
+---
+
+## Archive : ancienne fiche de l'index `AGENTS.md` (deplacee ici le 2026-12-15)
+
+Le texte ci-dessous etait l'entree de ce projet dans `../AGENTS.md`, gardee telle quelle quand l'index a ete ramene a un resume par projet. En cas de contradiction, les sections datees les plus recentes de ce fichier font foi.
+
+- **`legato/`** - **Legato** (nom choisi le 2026-11-06, ex-« Déchiffre »), **appli de piano « à la Simply Piano »** pour Simon (Yamaha P-145
+  en USB sur son téléphone Android, téléphone en paysage sur le pupitre). **v14 en ligne
+  (2026-11-10, `4c8dee3`, vérifiée : worker `v=14`, 132 / 132 sur le site)** : la revue complète du même jour corrigée, 133 / 133 tests en local - mode attente
+  où l'élève mène (plus de note juste refusée), meilleur score seulement sur le morceau entier avec la main, temps joué
+  compté seulement quand on joue, import MusicXML sans silences inventés (mesures coupées) et avec D.C. / D.S. / Fine /
+  coda suivis, 6/8 9/8 12/8 à la noire pointée, deux voix par main (chaque note sa figure), titre importé échappé (XSS),
+  geste retour d'Android, doigtés calculés revus (18 motifs d'école sur 22 au lieu de 9, 56,7 -> 59,4 % des doigts écrits
+  du catalogue, calculés en italique) ; détail et ce qui reste dans `legato/CONTEXT.md`. **v15 (2026-12-02)** :
+  partition à imprimer en PDF avec doigtés (écran `#v-print`, A4, doigts écrits en gras et calculés en
+  italique, options Doigtés / Positions / Sans, Normale / Grande, Tout / Passage, lien `#imprimer=<id>`). **v13 en ligne
+  (2026-11-10, `8c30130`)** (v13, 119 / 119 vérifiés sur le site : doigtés calculés revus, main serrée sans le pouce = demi-changement de position, 2-3 sur une tierce mineure évité dans un accord, Sarabande mes. 2 en 1-2-4 et mes. 14-15 dans une seule position, 56,1 -> 56,5 % des 12 584 doigts écrits du catalogue retrouvés ; v12 : catalogue en 5 niveaux de difficulté, tri par note, difficulté, longueur, titre ; v11 : catalogue PDMX sur le téléphone, `perso/legato-catalogue.zip` fait par `tools/build_catalog.py` (2 600 pièces pour piano, compositeurs morts avant 1956, trad. ou compositions de l'auteur, jamais publié), ouvert une fois et gardé dans IndexedDB, recherche et ajout hors ligne ; v10 : import MusicXML (.musicxml / .mxl, doigtés écrits gardés et complétés, liaisons, reprises dépliées, anacrouse) et lecture des notes en clé de fa ou de sol (6 niveaux par place sur la portée, répétition espacée, hauteur exacte exigée) ; v9 : se déplacer dans le morceau, barre des mesures sous la barre d'outils (toucher = y aller, glisser = boucler), ⏮ / ⏭, partition glissée au doigt, flèches ← →, la mesure gardée au changement de mode ou de main, décompte d'une mesure en tempo ; v8 : doigtés de la Sarabande revus, même accord mêmes doigts, pas de passage du pouce dans une broderie ; v7 : doigtés calculés confrontés aux 12 gammes majeures, 22 / 24 en une octave et 17 / 24 en deux, gammes à bémols justes, MG des gammes blanches encore à part ; v6 : doigtés calculés pour les MIDI importés (programmation dynamique par positions de main, `autoFinger`), correction d'un doigté par appui long gardée par morceau (`legato-fing-<id>`), calibrage de la latence dans le diagnostic (`SET.latency`, retirée de chaque appui en mode tempo), nouvelle icône : trois notes or liées par une liaison violette ; v5 : bouton son autre main / tout / coupé, clavier masquable en partition ; v4 : piano échantillonné Salamander comme Harmonic Atlas, Menuet en sol mineur et Mélodie de Schumann, répertoire par niveau, Sarabande de Haendel en MIDI perso hors dépôt car arrangement 8notes protégé (2026-11-23 : idem pour l'Evil Morty Theme de PianoMania, 15 mes. de l'aperçu, `perso/Evil_Morty_Theme_PianoMania.musicxml`, doigtés écrits relevés le même jour sur la vidéo AtinPiano du même arrangement) ; 2026-11-27 : Married Life (Up) et One Summer's Day d'AtinPiano (Patreon), `perso/*_AtinPiano.musicxml`, notes des MIDI, rythme reconstruit ; doigtés lus automatiquement sur ses vidéos (MediaPipe, chaîne `perso/transcription_video/`) jugés faux (58 % d'accord avec l'oeil sur Evil Morty, 1 sur 9 à l'aveugle sur Up) et retirés : Legato calcule les siens, voir `legato/CONTEXT.md` ; v3 : accueil de la maquette ; v2 = première vraie version) sur https://kkjsf.github.io/legato/ (dépôt public
+  `kkjsf/legato`, palette de Harmonic Atlas) : `index.html` (PWA, Web MIDI, modes attente / tempo /
+  **démo** (l'appli joue les deux mains sur le piano, sinon le téléphone), **deux vues** au choix :
+  notes qui tombent ou **partition qui défile** (grand-portée canvas, tête de lecture fixe,
+  espacement proportionnel au temps, armure, doigtés MD au-dessus / MG contre les notes, notes
+  vertes / rouges), **métronome** Web Audio programmé sur l'horloge audio, mains séparées avec
+  l'autre main jouée par le piano, doigtés, bilan, import MIDI avec armure, diagnostic). Tests :
+  `legato/tools/test_engine.js` (faux piano MIDI, 120 contrôles verts en v13), vérifié en
+  ligne (`72b5781`), **essayé sur le vrai P-145 :
+  « ça marche bien » (Simon, 2026-11-10)**. Lien
+  avec Harmonic Atlas mis de côté. Avant : `maquettes.html`, 8 écrans dont 2 jouables
+  (notes qui tombent, partition qui défile), Artifact privé
+  https://claude.ai/artifact/1yRbuNLCGjsknsjLJsBRVN. **Le doigté est le pilier** (son point faible
+  de guitariste) : chiffres sur les notes, les touches, la partition, mains dessinées, écran qui
+  explique le passage du pouce ; le piano ne dit pas quel doigt joue, donc montré mais pas vérifié.
+  Web MIDI impossible sur iPhone. Estimation : prototype 2 sessions, appli 7 à 8. Port local 8133.
+  Livraison : bumper `APP_VERSION`, lancer `test_engine.js`, commit, push. Détail, sources de
+  partitions et pièges dans `legato/CONTEXT.md`.

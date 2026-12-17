@@ -7,12 +7,13 @@ const CACHE = PREFIX + 'v' + VERSION;
 const FONTS = PREFIX + 'fonts', FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 // échantillons de piano (2 Mo) : leur propre cache, gardé d'une version à l'autre
 const SAMPLES = PREFIX + 'samples';
-const ASSETS = ['./', './index.html', './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
+const CORE = ['./', './index.html']; // sans elles l'installation échoue, et la version d'avant reste en place
+const ASSETS = ['./manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(new Request(u, { cache: 'reload' }))).concat(
     ASSETS.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => console.warn('[sw] precache ignore', u)))
-  )));
+  ))));
   self.skipWaiting();
 });
 
@@ -35,6 +36,8 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (req.mode === 'navigate') {
+    // seulement l'appli elle-même : un autre fichier du site ouvert dans un onglet la remplacerait hors ligne
+    if (url.pathname.replace(/index\.html$/, '') !== new URL('./', self.location.href).pathname) return;
     e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => {
       if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); }
       return r;
